@@ -7,7 +7,6 @@ Small Flask API that runs on the salt master (formerly key-accept-server).
 ```yaml
 accept_key_password: <password for /accept_key>
 logs_password: <different password for /logs; the endpoint is disabled if unset>
-port: 8000
 minion_cache_dir: /var/cache/salt/master/minions  # optional
 ```
 
@@ -26,5 +25,6 @@ Responds 404 if the camera has no uploaded logs.
 Example: `curl -H "Authorization: Bearer $PW" "http://salt:8000/logs/tc2-1234"`
 
 ## Service
+The port is set by `--bind` in the service file, not in the config.
 `salt-helper.service` runs it with gunicorn on 127.0.0.1:5000 from `/opt/ops-tools/salt/salt-helper`.
 Install with `cp salt-helper.service /etc/systemd/system/ && systemctl daemon-reload && systemctl restart salt-helper`.

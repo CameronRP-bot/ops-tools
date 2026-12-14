@@ -13,7 +13,6 @@ with open("config.yaml", "r") as config_file:
     config = yaml.safe_load(config_file)
 
 ACCEPT_KEY_PASSWORD = config["accept_key_password"]
-PORT = config["port"]
 # Separate password so log access can be granted without key-accepting rights.
 LOGS_PASSWORD = config.get("logs_password")
 # Where `salt-call cp.push` on the master stores files pushed by minions.
@@ -149,6 +148,3 @@ def get_logs(minion_id):
     response.headers["X-Log-Uploaded"] = str(int(os.path.getmtime(path)))
     return response
 
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=PORT)
