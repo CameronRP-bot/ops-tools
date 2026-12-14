@@ -5,14 +5,14 @@ Small Flask API that runs on the salt master (formerly key-accept-server).
 `config.yaml` (next to the script):
 
 ```yaml
-password: <password for /accept_key>
+accept_key_password: <password for /accept_key>
 logs_password: <different password for /logs; the endpoint is disabled if unset>
 port: 8000
 minion_cache_dir: /var/cache/salt/master/minions  # optional
 ```
 
 ## POST /accept_key
-JSON body `{"password": ..., "minion_id": "tc2-1234"}`. Accepts the minion's salt key.
+JSON body `{"password": <accept_key_password>, "minion_id": "tc2-1234"}`. Accepts the minion's salt key.
 
 ## GET /logs/<salt-id>
 Returns the journal logs a camera uploaded to the salt master (the

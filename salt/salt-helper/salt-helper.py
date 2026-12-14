@@ -12,7 +12,7 @@ app = Flask(__name__)
 with open("config.yaml", "r") as config_file:
     config = yaml.safe_load(config_file)
 
-API_PASSWORD = config["password"]
+ACCEPT_KEY_PASSWORD = config["accept_key_password"]
 PORT = config["port"]
 # Separate password so log access can be granted without key-accepting rights.
 LOGS_PASSWORD = config.get("logs_password")
@@ -58,7 +58,7 @@ def accept_salt_key():
     password = data.get("password")
     minion_id = data.get("minion_id")
 
-    if password != API_PASSWORD:
+    if password != ACCEPT_KEY_PASSWORD:
         return jsonify({"status": "error", "message": "Unauthorized"}), 401
 
     if not minion_id:
