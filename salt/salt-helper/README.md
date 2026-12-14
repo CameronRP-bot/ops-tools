@@ -1,6 +1,6 @@
-# key-accept-server
+# salt-helper
 
-Small Flask API that runs on the salt master.
+Small Flask API that runs on the salt master (formerly key-accept-server).
 
 `config.yaml` (next to the script):
 
