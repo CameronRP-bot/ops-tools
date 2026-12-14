@@ -18,12 +18,11 @@ PORT = config["port"]
 LOGS_PASSWORD = config.get("logs_password")
 # Where `salt-call cp.push` on the master stores files pushed by minions.
 MINION_CACHE_DIR = config.get("minion_cache_dir", "/var/cache/salt/master/minions")
-LOG_FILES = {
-    "2-days": "journalctl-logs-last-2-days.log.gz",
-    "2-weeks": "journalctl-logs-last-2-weeks.log.gz",
-    "2-months": "journalctl-logs-last-2-months.log.gz",
-}
-MAX_LOG_LINES = 20000
+LOG_FILES = [
+    "journalctl-logs-last-2-days.log.gz",
+    "journalctl-logs-last-2-weeks.log.gz",
+    "journalctl-logs-last-2-months.log.gz",
+]
 
 
 def check_key_status(minion_id):
@@ -100,14 +99,10 @@ def accept_salt_key():
         )
 
 
-def find_log_file(minion_id, period):
-    """Path of the uploaded log file: the requested period, or the most recently
-    uploaded one if period is not given. None if there is none."""
+def find_log_file(minion_id):
+    """Path of the most recently uploaded log file, or None if there is none."""
     files_dir = os.path.join(MINION_CACHE_DIR, minion_id, "files", "tmp")
-    if period:
-        candidates = [os.path.join(files_dir, LOG_FILES[period])]
-    else:
-        candidates = [os.path.join(files_dir, name) for name in LOG_FILES.values()]
+    candidates = [os.path.join(files_dir, name) for name in LOG_FILES]
     candidates = [c for c in candidates if os.path.isfile(c)]
     if not candidates:
         return None
@@ -116,13 +111,10 @@ def find_log_file(minion_id, period):
 
 @app.route("/logs/<minion_id>", methods=["GET"])
 def get_logs(minion_id):
-    """Returns the journal logs a minion uploaded with cp.push, as plain text.
+    """Returns the most recent journal logs a minion uploaded with cp.push, as
+    plain text.
 
     Auth: "Authorization: Bearer <logs_password>" header.
-    Query params (all optional):
-      period: 2-days, 2-weeks or 2-months. Default is the most recent upload.
-      grep:   only return lines containing this text (case-insensitive).
-      tail:   only return the last N lines (applied after grep), max 20000.
     """
     auth = request.headers.get("Authorization", "")
     token = auth[7:] if auth.startswith("Bearer ") else ""
@@ -142,40 +134,17 @@ def get_logs(minion_id):
             400,
         )
 
-    period = request.args.get("period")
-    if period and period not in LOG_FILES:
-        return (
-            jsonify(
-                {
-                    "status": "error",
-                    "message": f"period must be one of {', '.join(LOG_FILES)}",
-                }
-            ),
-            400,
-        )
-    try:
-        tail = int(request.args.get("tail", MAX_LOG_LINES))
-    except ValueError:
-        return jsonify({"status": "error", "message": "tail must be a number"}), 400
-    tail = max(1, min(tail, MAX_LOG_LINES))
-    grep = request.args.get("grep", "").lower()
-
-    path = find_log_file(minion_id, period)
+    path = find_log_file(minion_id)
     if path is None:
         return jsonify({"status": "error", "message": "No logs found"}), 404
 
-    lines = []
     try:
         with gzip.open(path, "rt", errors="replace") as f:
-            for line in f:
-                if grep in line.lower():
-                    lines.append(line)
-                    if len(lines) > tail:
-                        lines.pop(0)
+            logs = f.read()
     except (OSError, EOFError):
         return jsonify({"status": "error", "message": "Failed to read logs"}), 500
 
-    response = app.response_class("".join(lines), mimetype="text/plain")
+    response = app.response_class(logs, mimetype="text/plain")
     response.headers["X-Log-File"] = os.path.basename(path)
     response.headers["X-Log-Uploaded"] = str(int(os.path.getmtime(path)))
     return response
