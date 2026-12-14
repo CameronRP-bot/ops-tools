@@ -24,3 +24,7 @@ The `X-Log-File` and `X-Log-Uploaded` (unix time) response headers say which fil
 Responds 404 if the camera has no uploaded logs.
 
 Example: `curl -H "Authorization: Bearer $PW" "http://salt:8000/logs/tc2-1234"`
+
+## Service
+`salt-helper.service` runs it with gunicorn on 127.0.0.1:5000 from `/opt/ops-tools/salt/salt-helper`.
+Install with `cp salt-helper.service /etc/systemd/system/ && systemctl daemon-reload && systemctl restart salt-helper`.
