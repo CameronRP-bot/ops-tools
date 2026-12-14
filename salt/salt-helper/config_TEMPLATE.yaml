@@ -1,0 +1,11 @@
+# Copy to config.yaml (next to salt-helper.py) and fill in.
+
+# Password for POST /accept_key
+accept_key_password: CHANGE_ME
+# Password for GET /logs/<salt-id>. Must be different to accept_key_password.
+# The logs endpoint is disabled if this is not set.
+logs_password: CHANGE_ME_TOO
+# Port, only used when running the script directly (gunicorn uses --bind)
+port: 5000
+# Optional. Where salt stores files pushed by minions (cp.push).
+minion_cache_dir: /var/cache/salt/master/minions

@@ -2,7 +2,7 @@
 
 Small Flask API that runs on the salt master (formerly key-accept-server).
 
-`config.yaml` (next to the script):
+`config.yaml` (next to the script; copy `config_TEMPLATE.yaml`):
 
 ```yaml
 accept_key_password: <password for /accept_key>
