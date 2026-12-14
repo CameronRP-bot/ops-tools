@@ -2,6 +2,9 @@ import yaml
 from flask import Flask, request, jsonify
 import subprocess
 import re
+import gzip
+import hmac
+import os
 
 app = Flask(__name__)
 
@@ -11,6 +14,16 @@ with open("config.yaml", "r") as config_file:
 
 API_PASSWORD = config["password"]
 PORT = config["port"]
+# Separate password so log access can be granted without key-accepting rights.
+LOGS_PASSWORD = config.get("logs_password")
+# Where `salt-call cp.push` on the master stores files pushed by minions.
+MINION_CACHE_DIR = config.get("minion_cache_dir", "/var/cache/salt/master/minions")
+LOG_FILES = {
+    "2-days": "journalctl-logs-last-2-days.log.gz",
+    "2-weeks": "journalctl-logs-last-2-weeks.log.gz",
+    "2-months": "journalctl-logs-last-2-months.log.gz",
+}
+MAX_LOG_LINES = 20000
 
 
 def check_key_status(minion_id):
@@ -85,6 +98,87 @@ def accept_salt_key():
             jsonify({"status": "error", "message": "Failed to check key status"}),
             500,
         )
+
+
+def find_log_file(minion_id, period):
+    """Path of the uploaded log file: the requested period, or the most recently
+    uploaded one if period is not given. None if there is none."""
+    files_dir = os.path.join(MINION_CACHE_DIR, minion_id, "files", "tmp")
+    if period:
+        candidates = [os.path.join(files_dir, LOG_FILES[period])]
+    else:
+        candidates = [os.path.join(files_dir, name) for name in LOG_FILES.values()]
+    candidates = [c for c in candidates if os.path.isfile(c)]
+    if not candidates:
+        return None
+    return max(candidates, key=os.path.getmtime)
+
+
+@app.route("/logs/<minion_id>", methods=["GET"])
+def get_logs(minion_id):
+    """Returns the journal logs a minion uploaded with cp.push, as plain text.
+
+    Auth: "Authorization: Bearer <logs_password>" header.
+    Query params (all optional):
+      period: 2-days, 2-weeks or 2-months. Default is the most recent upload.
+      grep:   only return lines containing this text (case-insensitive).
+      tail:   only return the last N lines (applied after grep), max 20000.
+    """
+    auth = request.headers.get("Authorization", "")
+    token = auth[7:] if auth.startswith("Bearer ") else ""
+    if not LOGS_PASSWORD or not hmac.compare_digest(
+        token.encode(), str(LOGS_PASSWORD).encode()
+    ):
+        return jsonify({"status": "error", "message": "Unauthorized"}), 401
+
+    if not re.match(r"^tc2-\d{4}$", minion_id):
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": "Minion ID must be in the format tc2-1234",
+                }
+            ),
+            400,
+        )
+
+    period = request.args.get("period")
+    if period and period not in LOG_FILES:
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "message": f"period must be one of {', '.join(LOG_FILES)}",
+                }
+            ),
+            400,
+        )
+    try:
+        tail = int(request.args.get("tail", MAX_LOG_LINES))
+    except ValueError:
+        return jsonify({"status": "error", "message": "tail must be a number"}), 400
+    tail = max(1, min(tail, MAX_LOG_LINES))
+    grep = request.args.get("grep", "").lower()
+
+    path = find_log_file(minion_id, period)
+    if path is None:
+        return jsonify({"status": "error", "message": "No logs found"}), 404
+
+    lines = []
+    try:
+        with gzip.open(path, "rt", errors="replace") as f:
+            for line in f:
+                if grep in line.lower():
+                    lines.append(line)
+                    if len(lines) > tail:
+                        lines.pop(0)
+    except (OSError, EOFError):
+        return jsonify({"status": "error", "message": "Failed to read logs"}), 500
+
+    response = app.response_class("".join(lines), mimetype="text/plain")
+    response.headers["X-Log-File"] = os.path.basename(path)
+    response.headers["X-Log-Uploaded"] = str(int(os.path.getmtime(path)))
+    return response
 
 
 if __name__ == "__main__":
